@@ -12,6 +12,22 @@ public sealed class IncelemeServis(
     public const int EnKucukPuan = 1;
     public const int EnBuyukPuan = 10;
 
+
+    public async Task<Sonuc<Oyun>> OyunEkleAsync(string ad, string tur, CancellationToken iptal = default)
+    {
+        ad = ad.Trim();
+        if (ad.Length == 0)
+            return new Hatali<Oyun>("Oyun adı boş olamaz.");
+
+        var katalog = await oyunlar.OkuAsync(iptal);
+        if (katalog.Any(o => o.Ad == ad))
+            return new Hatali<Oyun>($"'{ad}' zaten katalogda.");
+
+        var oyun = new Oyun(ad, tur.Trim());
+        await oyunlar.YazAsync([.. katalog, oyun], iptal);
+        return new Basarili<Oyun>(oyun);
+    }
+
     public async Task<Sonuc<OyunKaydi>> DurumGuncelleAsync(
         string oyunAd, string oyuncuAd, OyunDurumu durum, CancellationToken iptal = default)
     {
