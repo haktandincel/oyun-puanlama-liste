@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using Cekirdek
+using Cekirdek;
 
 namespace Uygulama;
 
