@@ -1,24 +1,11 @@
 using Cekirdek;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Testler;
 
 public sealed class IncelemeServisTestleri
 {
-    private sealed class BellekDepo<T> : IDepo<T>
-    {
-        public List<T> Ogeler { get; } = [];
-
-        public Task<IReadOnlyList<T>> OkuAsync(CancellationToken iptal = default)
-            => Task.FromResult<IReadOnlyList<T>>([.. Ogeler]);
-
-        public Task YazAsync(IReadOnlyList<T> ogeler, CancellationToken iptal = default)
-        {
-            Ogeler.Clear();
-            Ogeler.AddRange(ogeler);
-            return Task.CompletedTask;
-        }
-    }
-
     private readonly BellekDepo<Oyun> _oyunlar = new();
     private readonly BellekDepo<OyunKaydi> _kayitlar = new();
     private readonly BellekDepo<Inceleme> _incelemeler = new();
@@ -27,7 +14,12 @@ public sealed class IncelemeServisTestleri
     public IncelemeServisTestleri()
     {
         _oyunlar.Ogeler.Add(new Oyun("The Last Of Us", "Action-Adventure"));
-        _servis = new IncelemeServis(_oyunlar, _kayitlar, _incelemeler);
+        _servis = new IncelemeServis(
+            _oyunlar,
+            _kayitlar,
+            _incelemeler,
+            Options.Create(new PuanlamaAyarlari { MinimumInceleme = 2 }),
+            NullLogger<IncelemeServis>.Instance);
     }
 
     private async Task<Sonuc<Inceleme>> BitirVePuanlaAsync(string oyuncu, int puan)
@@ -106,6 +98,15 @@ public sealed class IncelemeServisTestleri
     }
 
     [Fact]
+    public async Task Bos_oyun_turu_reddedilir()
+    {
+        Sonuc<Oyun> sonuc = await _servis.OyunEkleAsync("Hades", "   ");
+
+        Assert.IsType<Hatali<Oyun>>(sonuc);
+        Assert.Single(_oyunlar.Ogeler);
+    }
+
+    [Fact]
     public async Task Ayni_oyun_iki_kez_eklenemez()
     {
         Sonuc<Oyun> sonuc = await _servis.OyunEkleAsync("  The Last Of Us  ", "Action-Adventure");
@@ -121,6 +122,16 @@ public sealed class IncelemeServisTestleri
 
         Assert.IsType<Hatali<OyunKaydi>>(sonuc);
         Assert.Empty(_kayitlar.Ogeler);
+    }
+
+    [Fact]
+    public async Task Bos_oyuncu_adiyla_durum_guncellenemez_ve_puan_verilemez()
+    {
+        Sonuc<OyunKaydi> durumSonucu = await _servis.DurumGuncelleAsync("The Last Of Us", "  ", OyunDurumu.Bitirildi);
+        Sonuc<Inceleme> puanSonucu = await _servis.PuanlaAsync("The Last Of Us", "  ", 8);
+
+        Assert.IsType<Hatali<OyunKaydi>>(durumSonucu);
+        Assert.IsType<Hatali<Inceleme>>(puanSonucu);
     }
 
     [Fact]
@@ -191,5 +202,44 @@ public sealed class IncelemeServisTestleri
         Assert.Equal(new Inceleme("The Last Of Us", "Haktan", 9), ilkBasarili.Deger);
         Assert.Equal(new Inceleme("Hades", "Haktan", 10), ikinciBasarili.Deger);
         Assert.Equal(2, _incelemeler.Ogeler.Count);
+    }
+
+    [Fact]
+    public async Task Minimum_inceleme_esigine_ulasilinca_olay_bir_kez_tetiklenir()
+    {
+        List<OyunSiralamayaGirdiEventArgs> olaylar = [];
+        _servis.OyunSiralamayaGirdi += (_, e) => olaylar.Add(e);
+
+        await BitirVePuanlaAsync("Turgay", 8);
+        Assert.Empty(olaylar);
+
+        await BitirVePuanlaAsync("Haktan", 9);
+        OyunSiralamayaGirdiEventArgs olay = Assert.Single(olaylar);
+        Assert.Equal("The Last Of Us", olay.OyunAd);
+        Assert.Equal(2, olay.IncelemeSayisi);
+        Assert.Equal(8.5, olay.OrtalamaPuan, precision: 2);
+
+        await BitirVePuanlaAsync("Ayse", 10);
+        Assert.Single(olaylar);
+    }
+
+    [Fact]
+    public async Task Null_argumanlar_ve_gecersiz_durum_istisna_firlatir()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _servis.OyunEkleAsync(null!, "RPG"));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => _servis.PuanlaAsync("The Last Of Us", null!, 8));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => _servis.DurumGuncelleAsync("The Last Of Us", "Haktan", (OyunDurumu)99));
+    }
+
+    [Fact]
+    public void Gecersiz_minimum_inceleme_ayari_istisna_firlatir()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new IncelemeServis(
+            _oyunlar,
+            _kayitlar,
+            _incelemeler,
+            Options.Create(new PuanlamaAyarlari { MinimumInceleme = 0 }),
+            NullLogger<IncelemeServis>.Instance));
     }
 }

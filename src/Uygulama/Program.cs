@@ -29,11 +29,10 @@ builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
 
 builder.Services.Configure<DepoAyarlari>(builder.Configuration.GetSection("Depo"));
+builder.Services.Configure<PuanlamaAyarlari>(builder.Configuration.GetSection("Puanlama"));
 builder.Services.AddSingleton(typeof(IDepo<>), typeof(JsonDepo<>));
 
-// TODO: Kendi servislerinizi burada kaydedin. Örnek:
-// builder.Services.AddSingleton<RezervasyonServisi>();
-
+builder.Services.AddSingleton<IncelemeServis>();
 builder.Services.AddSingleton<Menu>();
 
 using var host = builder.Build();
