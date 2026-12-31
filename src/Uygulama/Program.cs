@@ -33,6 +33,7 @@ builder.Services.Configure<PuanlamaAyarlari>(builder.Configuration.GetSection("P
 builder.Services.AddSingleton(typeof(IDepo<>), typeof(JsonDepo<>));
 
 builder.Services.AddSingleton<IncelemeServis>();
+builder.Services.AddSingleton<RaporServis>();
 builder.Services.AddSingleton<Menu>();
 
 using var host = builder.Build();

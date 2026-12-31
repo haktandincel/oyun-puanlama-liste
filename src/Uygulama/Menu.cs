@@ -1,54 +1,71 @@
-using Microsoft.Extensions.Logging;
+using System.Globalization;
 using Cekirdek;
+using Microsoft.Extensions.Logging;
 
 namespace Uygulama;
 
-// Konsol menüsü. Yalnızca kullanıcıyla konuşur: girdiyi okur, servisi
-// çağırır, sonucu yazar. İş kuralı BURADA DEĞİL, Cekirdek'teki servislerde
-// durur; böylece kurallar konsol olmadan test edilebilir.
-//
-// TODO: Kendi servislerinizi kurucuya parametre olarak ekleyin; DI kabı
-// onları kendisi verir. Örnek:
-//   public sealed class Menu(RezervasyonServisi rezervasyonlar, ILogger<Menu> gunluk)
-public sealed class Menu(IncelemeServis servis ,ILogger<Menu> gunluk)
+// Konsol menüsü. Yalnızca kullanıcıyla konuşur: girdiyi okur, servisleri
+// çağırır, sonucu yazar. İş kuralları Cekirdek katmanındaki servislerdedir.
+public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Menu> gunluk)
 {
     private string? _aktifOyuncu;
 
     public async Task CalistirAsync(CancellationToken iptal)
     {
         gunluk.LogInformation("Uygulama başladı");
+        servis.OyunSiralamayaGirdi += OyunSiralamayaGirdiBildir;
 
-        while (!iptal.IsCancellationRequested)
+        try
         {
-            Console.WriteLine();
-            Console.WriteLine($"Aktif oyuncu: {_aktifOyuncu ?? "(seçilmedi)"}");
-            Console.WriteLine("1) Aktif oyuncu seç");
-            Console.WriteLine("2) Oyun ekle");
-            Console.WriteLine("3) Oyun durumunu güncelle");
-            Console.WriteLine("4) Puan ver");
-            Console.WriteLine("0) Çıkış");
-            Console.Write("Seçiminiz: ");
-
-            string? secim = Console.ReadLine();
-            if (secim is null or "0")   // null: girdi akışı kapandı
-                break;
-
-            switch (secim.Trim())
+            while (!iptal.IsCancellationRequested)
             {
-                case "1": AktifOyuncuSec(); break;
-                case "2": await OyunEkleAsync(iptal); break;
-                case "3": await DurumGuncelleAsync(iptal); break;
-                case "4": await PuanVerAsync(iptal); break;
-                default:
-                    Console.WriteLine("Geçersiz seçim.");
+                Console.WriteLine();
+                Console.WriteLine($"Aktif oyuncu: {_aktifOyuncu ?? "(seçilmedi)"}");
+                Console.WriteLine("1) Aktif oyuncu seç");
+                Console.WriteLine("2) Oyun ekle");
+                Console.WriteLine("3) Oyun durumunu güncelle");
+                Console.WriteLine("4) Puan ver");
+                Console.WriteLine("5) Katalogdaki oyunları listele");
+                Console.WriteLine("6) Oyuncu oyun listesi");
+                Console.WriteLine("7) En yüksek puanlı oyunlar");
+                Console.WriteLine("8) Türe göre özet");
+                Console.WriteLine("0) Çıkış");
+                Console.Write("Seçiminiz: ");
+
+                string? secim = Console.ReadLine();
+                if (secim is null or "0")   // null: girdi akışı kapandı
                     break;
+
+                switch (secim.Trim())
+                {
+                    case "1": AktifOyuncuSec(); break;
+                    case "2": await OyunEkleAsync(iptal); break;
+                    case "3": await DurumGuncelleAsync(iptal); break;
+                    case "4": await PuanVerAsync(iptal); break;
+                    case "5": await KatalogListeleAsync(iptal); break;
+                    case "6": await OyuncuListesiGosterAsync(iptal); break;
+                    case "7": await EnYuksekPuanlilarGosterAsync(iptal); break;
+                    case "8": await TureGoreOzetGosterAsync(iptal); break;
+                    default:
+                        Console.WriteLine("Geçersiz seçim.");
+                        break;
+                }
             }
         }
-
-        gunluk.LogInformation("Uygulama kapanıyor");
+        finally
+        {
+            servis.OyunSiralamayaGirdi -= OyunSiralamayaGirdiBildir;
+            gunluk.LogInformation("Uygulama kapanıyor");
+        }
     }
 
-     private void AktifOyuncuSec()
+    private static void OyunSiralamayaGirdiBildir(object? sender, OyunSiralamayaGirdiEventArgs e)
+    {
+        Console.WriteLine(
+            $"[Bildirim] '{e.OyunAd}' {e.IncelemeSayisi} incelemeye ulaşarak puan sıralamasına girdi! (Ortalama: {e.OrtalamaPuan:F1})");
+    }
+
+    private void AktifOyuncuSec()
     {
         string ad = Oku("Oyuncu adı: ");
         if (ad.Length == 0)
@@ -73,14 +90,7 @@ public sealed class Menu(IncelemeServis servis ,ILogger<Menu> gunluk)
 
         string ad = Oku("Oyun adı: ");
         Console.WriteLine("Durum: 1) İstek listesi  2) Oynanıyor  3) Bitirildi  4) Bırakıldı");
-        OyunDurumu? durum = Oku("Seçiminiz: ") switch
-        {
-            "1" => OyunDurumu.IstekListesi,
-            "2" => OyunDurumu.Oynaniyor,
-            "3" => OyunDurumu.Bitirildi,
-            "4" => OyunDurumu.Birakildi,
-            _ => null,
-        };
+        OyunDurumu? durum = DurumOku(Oku("Seçiminiz: "));
         if (durum is null)
         {
             Console.WriteLine("Geçersiz durum.");
@@ -91,13 +101,12 @@ public sealed class Menu(IncelemeServis servis ,ILogger<Menu> gunluk)
         Yaz(sonuc, k => $"{k.OyunAd}: {k.Durum}");
     }
 
-
     private async Task PuanVerAsync(CancellationToken iptal)
     {
         if (!AktifOyuncuVar()) return;
 
         string ad = Oku("Oyun adı: ");
-        if (!int.TryParse(Oku("Puan (1–10): "), out int puan))
+        if (!int.TryParse(Oku("Puan (1–10): "), CultureInfo.InvariantCulture, out int puan))
         {
             Console.WriteLine("Puan bir sayı olmalı.");
             return;
@@ -106,6 +115,93 @@ public sealed class Menu(IncelemeServis servis ,ILogger<Menu> gunluk)
         Sonuc<Inceleme> sonuc = await servis.PuanlaAsync(ad, _aktifOyuncu!, puan, iptal);
         Yaz(sonuc, i => $"Puan kaydedildi: {i.OyunAd} → {i.Puan}");
     }
+
+    private async Task KatalogListeleAsync(CancellationToken iptal)
+    {
+        string turFiltre = Oku("Tür filtresi (tümü için boş bırakın): ");
+        var oyunlar = await raporlar.KatalogAsync(turFiltre.Length == 0 ? null : turFiltre, iptal);
+
+        if (oyunlar.Count == 0)
+        {
+            Console.WriteLine("Katalogda eşleşen oyun yok.");
+            return;
+        }
+
+        foreach (var oyun in oyunlar)
+            Console.WriteLine($"- {oyun.Ad} ({oyun.Tur})");
+    }
+
+    private async Task OyuncuListesiGosterAsync(CancellationToken iptal)
+    {
+        if (!AktifOyuncuVar()) return;
+
+        Console.WriteLine("Filtre: 0) Tümü  1) İstek listesi  2) Oynanıyor  3) Bitirildi  4) Bırakıldı");
+        string secim = Oku("Seçiminiz: ");
+        OyunDurumu? filtre = null;
+
+        if (secim != "0" && secim.Length > 0)
+        {
+            filtre = DurumOku(secim);
+            if (filtre is null)
+            {
+                Console.WriteLine("Geçersiz filtre.");
+                return;
+            }
+        }
+
+        var liste = await raporlar.OyuncuListesiAsync(_aktifOyuncu!, filtre, iptal);
+        if (liste.Count == 0)
+        {
+            Console.WriteLine("Listede kayıt bulunamadı.");
+            return;
+        }
+
+        foreach (var kayit in liste)
+            Console.WriteLine($"- {kayit.OyunAd} ({kayit.Tur}) — {RaporServis.DetayDurumu(kayit)}");
+    }
+
+    private async Task EnYuksekPuanlilarGosterAsync(CancellationToken iptal)
+    {
+        var siralama = await raporlar.EnYuksekPuanliOyunlarAsync(iptal);
+        if (siralama.Count == 0)
+        {
+            Console.WriteLine("Henüz sıralamaya giren oyun yok.");
+            return;
+        }
+
+        for (int i = 0; i < siralama.Count; i++)
+        {
+            var o = siralama[i];
+            Console.WriteLine($"{i + 1}. {o.OyunAd} ({o.Tur}) — {o.OrtalamaPuan:F1}/10 ({o.IncelemeSayisi} inceleme) [{o.Derece}]");
+        }
+    }
+
+    private async Task TureGoreOzetGosterAsync(CancellationToken iptal)
+    {
+        var ozetler = await raporlar.TureGoreOzetAsync(iptal);
+        if (ozetler.Count == 0)
+        {
+            Console.WriteLine("Katalogda henüz oyun yok.");
+            return;
+        }
+
+        foreach (var t in ozetler)
+        {
+            string ortalamaMetni = t.OrtalamaPuan is { } ort
+                ? $"{ort:F1}/10"
+                : "henüz puan yok";
+            Console.WriteLine($"- {t.Tur}: {t.OyunSayisi} oyun, {t.IncelemeSayisi} inceleme, ortalama {ortalamaMetni}");
+        }
+    }
+
+    private static OyunDurumu? DurumOku(string secim) => secim switch
+    {
+        "1" => OyunDurumu.IstekListesi,
+        "2" => OyunDurumu.Oynaniyor,
+        "3" => OyunDurumu.Bitirildi,
+        "4" => OyunDurumu.Birakildi,
+        _ => null,
+    };
 
     private bool AktifOyuncuVar()
     {
