@@ -18,6 +18,7 @@ public sealed class IncelemeServis
     private readonly PuanlamaAyarlari _ayarlar;
     private readonly ILogger<IncelemeServis> _gunluk;
 
+    public event EventHandler<OyunBitirildiEventArgs>? OyunBitirildi;
     public event EventHandler<OyunSiralamayaGirdiEventArgs>? OyunSiralamayaGirdi;
 
     public IncelemeServis(
@@ -90,11 +91,19 @@ public sealed class IncelemeServis
             return new Hatali<OyunKaydi>($"'{oyunAd}' katalogda yok.");
 
         var kayitListesi = await _kayitlar.OkuAsync(iptal);
+        OyunKaydi? onceki = kayitListesi.FirstOrDefault(k => k.OyunAd == oyunAd && k.OyuncuAd == oyuncuAd);
         var yeni = new OyunKaydi(oyunAd, oyuncuAd, durum);
         await _kayitlar.YazAsync(
             [.. kayitListesi.Where(k => k.OyunAd != oyunAd || k.OyuncuAd != oyuncuAd), yeni],
             iptal);
         _gunluk.LogInformation("{OyuncuAd} için '{OyunAd}' durumu {Durum} olarak güncellendi", oyuncuAd, oyunAd, durum);
+
+        if (durum == OyunDurumu.Bitirildi && onceki?.Durum != OyunDurumu.Bitirildi)
+        {
+            _gunluk.LogInformation("{OyuncuAd}, '{OyunAd}' oyununu bitirdi", oyuncuAd, oyunAd);
+            OyunBitirildi?.Invoke(this, new OyunBitirildiEventArgs(oyunAd, oyuncuAd));
+        }
+
         return new Basarili<OyunKaydi>(yeni);
     }
 

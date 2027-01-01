@@ -13,6 +13,7 @@ public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Me
     public async Task CalistirAsync(CancellationToken iptal)
     {
         gunluk.LogInformation("Uygulama başladı");
+        servis.OyunBitirildi += OyunBitirildiBildir;
         servis.OyunSiralamayaGirdi += OyunSiralamayaGirdiBildir;
 
         try
@@ -54,9 +55,16 @@ public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Me
         }
         finally
         {
+            servis.OyunBitirildi -= OyunBitirildiBildir;
             servis.OyunSiralamayaGirdi -= OyunSiralamayaGirdiBildir;
             gunluk.LogInformation("Uygulama kapanıyor");
         }
+    }
+
+    private static void OyunBitirildiBildir(object? sender, OyunBitirildiEventArgs e)
+    {
+        Console.WriteLine(
+            $"[Bildirim] {e.OyuncuAd}, '{e.OyunAd}' oyununu bitirdi! Artık bu oyuna puan verebilirsiniz.");
     }
 
     private static void OyunSiralamayaGirdiBildir(object? sender, OyunSiralamayaGirdiEventArgs e)

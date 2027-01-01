@@ -224,6 +224,24 @@ public sealed class IncelemeServisTestleri
     }
 
     [Fact]
+    public async Task Oyun_bitirildiginde_OyunBitirildi_olayi_bir_kez_tetiklenir()
+    {
+        List<OyunBitirildiEventArgs> olaylar = [];
+        _servis.OyunBitirildi += (_, e) => olaylar.Add(e);
+
+        await _servis.DurumGuncelleAsync("The Last Of Us", "Haktan", OyunDurumu.Oynaniyor);
+        Assert.Empty(olaylar);
+
+        await _servis.DurumGuncelleAsync("The Last Of Us", "Haktan", OyunDurumu.Bitirildi);
+        OyunBitirildiEventArgs olay = Assert.Single(olaylar);
+        Assert.Equal("The Last Of Us", olay.OyunAd);
+        Assert.Equal("Haktan", olay.OyuncuAd);
+
+        await _servis.DurumGuncelleAsync("The Last Of Us", "Haktan", OyunDurumu.Bitirildi);
+        Assert.Single(olaylar);
+    }
+
+    [Fact]
     public async Task Null_argumanlar_ve_gecersiz_durum_istisna_firlatir()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => _servis.OyunEkleAsync(null!, "RPG"));
