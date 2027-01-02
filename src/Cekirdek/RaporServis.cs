@@ -170,6 +170,29 @@ public sealed class RaporServis
         return sonuc;
     }
 
+    // 4. LINQ Raporu (Filtreleme + Sıralama): Seçilen bir oyuna yazılan tüm incelemeleri
+    // (başka oyuncuların puanları dâhil) puana göre azalan sırada listeler.
+    public async Task<IReadOnlyList<Inceleme>> OyunIncelemeleriAsync(
+        string oyunAd, CancellationToken iptal = default)
+    {
+        ArgumentNullException.ThrowIfNull(oyunAd);
+
+        oyunAd = oyunAd.Trim();
+        if (oyunAd.Length == 0)
+            return [];
+
+        var incelemeListesi = await _incelemeler.OkuAsync(iptal);
+
+        var sonuc = incelemeListesi
+            .Where(i => string.Equals(i.OyunAd, oyunAd, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(i => i.Puan)
+            .ThenBy(i => i.OyuncuAd, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _gunluk.LogInformation("'{OyunAd}' incelemeleri hazırlandı: {Sayi} kayıt", oyunAd, sonuc.Count);
+        return sonuc;
+    }
+
     // Katalogdaki oyunları alfabetik sırada (isteğe bağlı tür filtresiyle) listeler.
     public async Task<IReadOnlyList<Oyun>> KatalogAsync(string? tur = null, CancellationToken iptal = default)
     {

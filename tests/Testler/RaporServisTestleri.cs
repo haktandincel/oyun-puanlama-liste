@@ -142,6 +142,34 @@ public sealed class RaporServisTestleri
     }
 
     [Fact]
+    public async Task Oyun_incelemeleri_yalnizca_secilen_oyunu_puana_gore_azalan_siralar()
+    {
+        _incelemeler.Ogeler.AddRange([
+            new Inceleme("Hades", "Turgay", 8),
+            new Inceleme("Hades", "Haktan", 10),
+            new Inceleme("Hades", "Ayse", 8),
+            new Inceleme("Celeste", "Haktan", 9),
+        ]);
+
+        var incelemeler = await ServisKur().OyunIncelemeleriAsync("  hades  ");
+
+        Assert.Equal(3, incelemeler.Count);
+        Assert.Equal(new Inceleme("Hades", "Haktan", 10), incelemeler[0]);
+        Assert.Equal(new Inceleme("Hades", "Ayse", 8), incelemeler[1]);
+        Assert.Equal(new Inceleme("Hades", "Turgay", 8), incelemeler[2]);
+    }
+
+    [Fact]
+    public async Task Oyun_incelemeleri_bos_ve_null_girdileri_dogru_yonetir()
+    {
+        _incelemeler.Ogeler.Add(new Inceleme("Hades", "Haktan", 9));
+        var servis = ServisKur();
+
+        Assert.Empty(await servis.OyunIncelemeleriAsync("   "));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => servis.OyunIncelemeleriAsync(null!));
+    }
+
+    [Fact]
     public async Task Bos_depolarda_raporlar_bos_liste_doner()
     {
         var servis = ServisKur();
@@ -149,6 +177,7 @@ public sealed class RaporServisTestleri
         Assert.Empty(await servis.EnYuksekPuanliOyunlarAsync());
         Assert.Empty(await servis.TureGoreOzetAsync());
         Assert.Empty(await servis.OyuncuListesiAsync("Haktan"));
+        Assert.Empty(await servis.OyunIncelemeleriAsync("Hades"));
         Assert.Empty(await servis.KatalogAsync());
     }
 }

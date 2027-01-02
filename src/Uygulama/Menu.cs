@@ -30,6 +30,7 @@ public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Me
                 Console.WriteLine("6) Oyuncu oyun listesi");
                 Console.WriteLine("7) En yüksek puanlı oyunlar");
                 Console.WriteLine("8) Türe göre özet");
+                Console.WriteLine("9) Bir oyunun incelemelerini gör");
                 Console.WriteLine("0) Çıkış");
                 Console.Write("Seçiminiz: ");
 
@@ -47,6 +48,7 @@ public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Me
                     case "6": await OyuncuListesiGosterAsync(iptal); break;
                     case "7": await EnYuksekPuanlilarGosterAsync(iptal); break;
                     case "8": await TureGoreOzetGosterAsync(iptal); break;
+                    case "9": await OyunIncelemeleriGosterAsync(iptal); break;
                     default:
                         Console.WriteLine("Geçersiz seçim.");
                         break;
@@ -200,6 +202,27 @@ public sealed class Menu(IncelemeServis servis, RaporServis raporlar, ILogger<Me
                 : "henüz puan yok";
             Console.WriteLine($"- {t.Tur}: {t.OyunSayisi} oyun, {t.IncelemeSayisi} inceleme, ortalama {ortalamaMetni}");
         }
+    }
+
+    private async Task OyunIncelemeleriGosterAsync(CancellationToken iptal)
+    {
+        string oyunAd = Oku("Oyun adı: ");
+        if (oyunAd.Length == 0)
+        {
+            Console.WriteLine("Oyun adı boş olamaz.");
+            return;
+        }
+
+        var incelemeler = await raporlar.OyunIncelemeleriAsync(oyunAd, iptal);
+        if (incelemeler.Count == 0)
+        {
+            Console.WriteLine($"'{oyunAd}' için henüz inceleme yok.");
+            return;
+        }
+
+        Console.WriteLine($"{incelemeler[0].OyunAd} ({incelemeler.Count} inceleme):");
+        foreach (var inceleme in incelemeler)
+            Console.WriteLine($"- {inceleme.OyuncuAd}: {inceleme.Puan}/10");
     }
 
     private static OyunDurumu? DurumOku(string secim) => secim switch
