@@ -31,6 +31,7 @@ builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
 builder.Services.Configure<DepoAyarlari>(builder.Configuration.GetSection("Depo"));
 builder.Services.Configure<PuanlamaAyarlari>(builder.Configuration.GetSection("Puanlama"));
 builder.Services.AddSingleton(typeof(IDepo<>), typeof(JsonDepo<>));
+builder.Services.AddSingleton<KatalogBaslatici>();
 
 builder.Services.AddSingleton<IncelemeServis>();
 builder.Services.AddSingleton<RaporServis>();
@@ -46,4 +47,5 @@ Console.CancelKeyPress += (_, e) =>
     iptal.Cancel();
 };
 
+await host.Services.GetRequiredService<KatalogBaslatici>().BaslatAsync(iptal.Token);
 await host.Services.GetRequiredService<Menu>().CalistirAsync(iptal.Token);
